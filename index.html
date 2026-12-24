@@ -214,20 +214,45 @@
       opacity:0; transition:opacity .2s ease;
     }
     .toast.show{ opacity:1; }
+
+    .app-header .inner{ justify-content:space-between; }
+    .header-left{ display:flex; align-items:center; gap:10px; }
+    .theme-btn{
+      background:rgba(255,255,255,0.16); border:1px solid rgba(255,255,255,0.32);
+      color:#fff; border-radius:var(--radius-pill); padding:6px 12px;
+      font-size:0.75rem; font-weight:600; display:inline-flex; align-items:center; gap:6px;
+      transition:background .15s ease;
+    }
+    .theme-btn:hover{ background:rgba(255,255,255,0.24); }
+    .review-item{
+      padding:10px 12px; border-radius:12px; border:1px solid var(--border); background:var(--bg);
+      display:flex; flex-direction:column; gap:4px; font-size:0.86rem;
+    }
+    .review-item.ok{ border-color:var(--success); background:var(--success-soft); }
+    .review-item.miss{ border-color:var(--primary); background:var(--surface-soft); }
+    .history-item{
+      display:flex; justify-content:space-between; align-items:flex-start; gap:10px;
+      padding:10px 12px; border-radius:12px; border:1px solid var(--border); background:var(--bg);
+      font-size:0.86rem;
+    }
+    .history-date{ font-size:0.75rem; color:var(--text-muted); white-space:nowrap; }
   </style>
 </head>
 <body>
 
 <header class="app-header">
   <div class="inner gutter">
-    <svg width="34" height="34" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-      <path d="M24 40C24 40 6 29 6 17.5C6 11.7 10.7 7 16.5 7C19.8 7 22.6 8.6 24 11C25.4 8.6 28.2 7 31.5 7C37.3 7 42 11.7 42 17.5C42 29 24 40 24 40Z" fill="#fff" fill-opacity="0.95"/>
-      <path d="M24 11C24 11 24 24 24 40" stroke="var(--primary-strong)" stroke-width="1.2" stroke-opacity="0.35"/>
-    </svg>
-    <div class="brand-text">
-      <h1>Dua Hati</h1>
-      <span>buat kalian berdua</span>
+    <div class="header-left">
+      <svg width="34" height="34" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <path d="M24 40C24 40 6 29 6 17.5C6 11.7 10.7 7 16.5 7C19.8 7 22.6 8.6 24 11C25.4 8.6 28.2 7 31.5 7C37.3 7 42 11.7 42 17.5C42 29 24 40 24 40Z" fill="#fff" fill-opacity="0.95"/>
+        <path d="M24 11C24 11 24 24 24 40" stroke="var(--primary-strong)" stroke-width="1.2" stroke-opacity="0.35"/>
+      </svg>
+      <div class="brand-text">
+        <h1>Dua Hati</h1>
+        <span>buat kalian berdua</span>
+      </div>
     </div>
+    <button class="theme-btn" id="btn-theme-toggle" type="button" aria-label="Ganti tema tampilan">Auto</button>
   </div>
 </header>
 
@@ -329,20 +354,51 @@
     return {
       coupleName1:'', coupleName2:'', anniversary:null, relationshipMode:null,
       birth1:null, birth2:null, setupDone:false,
-      challenge:{ lastShownId:null, lastCompletedDate:null, streak:0, totalDone:0 },
+      theme:'auto',
+      challenge:{ lastShownId:null, lastCompletedDate:null, streak:0, totalDone:0, history:[] },
       favorites:[],
       wishlist:[],
-      loveNotes:[]
+      loveNotes:[],
+      customMilestones:[]
     };
   }
 
   var state = load('duahati_state', defaultState());
-  if(!state.challenge) state.challenge = { lastShownId:null, lastCompletedDate:null, streak:0, totalDone:0 };
+  if(!state.theme) state.theme = 'auto';
+  if(!state.challenge) state.challenge = { lastShownId:null, lastCompletedDate:null, streak:0, totalDone:0, history:[] };
+  if(!Array.isArray(state.challenge.history)) state.challenge.history = [];
   if(!Array.isArray(state.favorites)) state.favorites = [];
   if(!Array.isArray(state.wishlist)) state.wishlist = [];
   if(!Array.isArray(state.loveNotes)) state.loveNotes = [];
+  if(!Array.isArray(state.customMilestones)) state.customMilestones = [];
 
   function persist(){ save('duahati_state', state); }
+
+  function applyTheme(t){
+    var root = document.documentElement;
+    if(t === 'light' || t === 'dark'){
+      root.setAttribute('data-theme', t);
+    } else {
+      root.removeAttribute('data-theme');
+    }
+    var btn = document.getElementById('btn-theme-toggle');
+    if(btn){
+      var labelMap = { auto: 'Tema: Auto', light: 'Tema: Terang', dark: 'Tema: Gelap' };
+      btn.textContent = labelMap[t] || 'Tema: Auto';
+    }
+  }
+  applyTheme(state.theme);
+  var themeBtn = document.getElementById('btn-theme-toggle');
+  if(themeBtn){
+    themeBtn.addEventListener('click', function(){
+      var order = ['auto','light','dark'];
+      var next = order[(order.indexOf(state.theme) + 1) % order.length];
+      state.theme = next;
+      persist();
+      applyTheme(next);
+      showToast('Tema diubah ke ' + (next === 'auto' ? 'Auto' : (next === 'light' ? 'Terang' : 'Gelap')));
+    });
+  }
 
   /* ---------------------------------------------------------- */
   /* Content data (diperluas)                                    */
@@ -575,6 +631,7 @@
   /* ---------------------------------------------------------- */
   /* BERANDA                                                     */
   /* ---------------------------------------------------------- */
+  var wishFilter = 'semua';
   function renderBeranda(){
     var el = document.getElementById('view-beranda');
     if(!state.setupDone){
@@ -693,16 +750,52 @@
       '</div>';
     }
 
-    // ---- Wish List Berdua ----
+    // ---- Milestone Kustom ----
+    html += '<div class="card">'+
+      '<p class="eyebrow">Milestone Kustom ('+state.customMilestones.length+')</p>'+
+      '<div class="row-2">'+
+        '<input type="text" id="inp-cm-title" placeholder="Contoh: First Date / Ketemu lagi">'+
+        '<input type="date" id="inp-cm-date">'+
+      '</div>'+
+      '<button class="btn btn-primary btn-sm" id="btn-add-cm" style="align-self:flex-end;">Tambah Milestone</button>'+
+      (state.customMilestones.length === 0
+        ? '<p class="muted" style="font-size:0.85rem;">Tambahkan tanggal penting kalian seperti pertemuan pertama atau target ketemu lagi.</p>'
+        : '<div class="milestone-list">'+ state.customMilestones.map(function(cm, i){
+            var cp = cm.date.split('-');
+            var cDate = new Date(parseInt(cp[0],10), parseInt(cp[1],10)-1, parseInt(cp[2],10));
+            var diff = daysBetween(todayDate(), cDate);
+            var status = diff === 0 ? 'Hari ini!' : (diff > 0 ? diff+' hari lagi' : Math.abs(diff)+' hari lalu');
+            return '<div class="wish-item">'+
+              '<div style="min-width:0;flex:1;">'+
+                '<div style="font-weight:600;">'+escapeHtml(cm.title)+'</div>'+
+                '<div class="muted" style="font-size:0.78rem;">'+cDate.getDate()+' '+bulanIndo(cDate.getMonth())+' '+cDate.getFullYear()+' &middot; '+status+'</div>'+
+              '</div>'+
+              '<button class="btn btn-ghost btn-sm" data-cm-del="'+i+'" style="padding:4px 10px;font-size:0.75rem;">Hapus</button>'+
+            '</div>';
+          }).join('') +'</div>')+
+    '</div>';
+
+    // ---- Wish List Berdua + Filter ----
+    var filteredWish = state.wishlist.map(function(w, i){ return { item:w, idx:i }; }).filter(function(x){
+      if(wishFilter === 'belum') return !x.item.done;
+      if(wishFilter === 'selesai') return x.item.done;
+      return true;
+    });
     html += '<div class="card">'+
       '<p class="eyebrow">Wish List &amp; Date Ideas ('+state.wishlist.length+')</p>'+
+      '<div class="chip-row">'+
+        [['semua','Semua'],['belum','Belum Tercapai'],['selesai','Selesai']].map(function(p){
+          return '<button class="chip'+(wishFilter===p[0]?' active':'')+'" data-wf="'+p[0]+'">'+p[1]+'</button>';
+        }).join('')+
+      '</div>'+
       '<div class="row-inline">'+
         '<input type="text" id="inp-wish" placeholder="Contoh: Piknik sore di pantai...">'+
         '<button class="btn btn-primary btn-sm" id="btn-add-wish">Tambah</button>'+
       '</div>'+
-      (state.wishlist.length === 0
-        ? '<p class="muted" style="font-size:0.85rem;">Belum ada daftar impian atau ide kencan.</p>'
-        : '<div class="option-list">'+ state.wishlist.map(function(w, i){
+      (filteredWish.length === 0
+        ? '<p class="muted" style="font-size:0.85rem;">Belum ada item pada filter ini.</p>'
+        : '<div class="option-list">'+ filteredWish.map(function(x){
+            var w = x.item, i = x.idx;
             return '<div class="wish-item'+(w.done?' done':'')+'">'+
               '<label class="wish-left" style="margin:0;">'+
                 '<input type="checkbox" data-wish-toggle="'+i+'" '+(w.done?'checked':'')+'>'+
@@ -763,6 +856,33 @@
     // Bind navigation buttons
     el.querySelectorAll('[data-go]').forEach(function(b){
       b.addEventListener('click', function(){ navigate(b.getAttribute('data-go')); });
+    });
+
+    // Custom milestone bindings
+    document.getElementById('btn-add-cm').addEventListener('click', function(){
+      var t = document.getElementById('inp-cm-title').value.trim();
+      var d = document.getElementById('inp-cm-date').value;
+      if(!t || !d){ showToast('Isi nama dan tanggal milestone dulu ya.'); return; }
+      state.customMilestones.unshift({ title:t, date:d });
+      persist();
+      renderBeranda();
+      showToast('Milestone ditambahkan!');
+    });
+    el.querySelectorAll('[data-cm-del]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var idx = parseInt(btn.getAttribute('data-cm-del'), 10);
+        state.customMilestones.splice(idx, 1);
+        persist();
+        renderBeranda();
+      });
+    });
+
+    // Wishlist filter bindings
+    el.querySelectorAll('[data-wf]').forEach(function(b){
+      b.addEventListener('click', function(){
+        wishFilter = b.getAttribute('data-wf');
+        renderBeranda();
+      });
     });
 
     // Wishlist bindings
@@ -854,11 +974,15 @@
           }
           var merged = Object.assign(defaultState(), parsed.state);
           if(!merged.challenge) merged.challenge = { lastShownId:null, lastCompletedDate:null, streak:0, totalDone:0 };
+          if(!merged.theme) merged.theme = 'auto';
+          if(!Array.isArray(merged.challenge.history)) merged.challenge.history = [];
           if(!Array.isArray(merged.favorites)) merged.favorites = [];
           if(!Array.isArray(merged.wishlist)) merged.wishlist = [];
           if(!Array.isArray(merged.loveNotes)) merged.loveNotes = [];
+          if(!Array.isArray(merged.customMilestones)) merged.customMilestones = [];
           state = merged;
           persist();
+          applyTheme(state.theme);
           if(parsed.bestScore !== null && parsed.bestScore !== undefined){
             save('duahati_best_score', parsed.bestScore);
           }
@@ -891,7 +1015,10 @@
       currentChallengeId = null;
       currentStarterIdx = null;
       showFavorites = false;
-      quizState = { active:false, order:[], idx:0, phase:'B', bAnswers:[], score:0 };
+      wishFilter = 'semua';
+      ngobrolSearch = '';
+      quizState = { active:false, order:[], idx:0, phase:'B', bAnswers:[], guesses:[], score:0, swapped:false };
+      applyTheme('auto');
       renderRoute();
     });
   }
@@ -909,7 +1036,7 @@
   /* KUIS (10 soal acak per sesi dari bank soal yang lebih luas) */
   /* ---------------------------------------------------------- */
   var QUIZ_SESSION_SIZE = 10;
-  var quizState = { active:false, order:[], idx:0, phase:'B', bAnswers:[], score:0 };
+  var quizState = { active:false, order:[], idx:0, phase:'B', bAnswers:[], guesses:[], score:0, swapped:false };
 
   function shuffledOrder(n){
     var arr = Array.from({length:n}, function(_,i){ return i; });
@@ -920,27 +1047,39 @@
     return arr;
   }
 
+  function quizRoles(){
+    var n1 = state.coupleName1 || 'Pasangan 1';
+    var n2 = state.coupleName2 || 'Pasangan 2';
+    return quizState.swapped ? { answerer: n1, guesser: n2 } : { answerer: n2, guesser: n1 };
+  }
+
   function renderKuisIntro(){
     var el = document.getElementById('view-kuis');
     var best = load('duahati_best_score', null);
+    var r = quizRoles();
     el.innerHTML =
       '<div class="card accent">'+
         '<p class="eyebrow">Game berdua</p>'+
         '<h2>Seberapa Kenal Pasanganmu?</h2>'+
-        '<p>Gantian pegang HP. Pasangan 2 jawab diam-diam, Pasangan 1 nebak. Cocok buat yang deketan atau LDR.</p>'+
+        '<p>Gantian pegang HP. <strong>'+escapeHtml(r.answerer)+'</strong> jawab diam-diam, <strong>'+escapeHtml(r.guesser)+'</strong> nebak.</p>'+
       '</div>'+
       '<div class="card">'+
         '<p class="eyebrow">Cara main</p>'+
-        '<p class="muted">1. Pasangan 2 pilih jawaban jujur, diam-diam.<br>2. Kasih HP ke Pasangan 1, dia nebak jawabannya.<br>3. Setiap sesi berisi '+QUIZ_SESSION_SIZE+' soal acak dari '+QUIZ.length+' pertanyaan.</p>'+
+        '<p class="muted">1. <strong>'+escapeHtml(r.answerer)+'</strong> pilih jawaban jujur, diam-diam.<br>2. Kasih HP ke <strong>'+escapeHtml(r.guesser)+'</strong> buat nebak.<br>3. Setiap sesi berisi '+QUIZ_SESSION_SIZE+' soal acak dari '+QUIZ.length+' pertanyaan.</p>'+
         (best!==null ? '<p class="muted">Skor terbaik kalian: <strong>'+best+'/'+QUIZ_SESSION_SIZE+'</strong></p>' : '')+
+        '<button class="btn btn-ghost btn-block btn-sm" id="btn-swap-roles">Tukar Peran ('+escapeHtml(r.answerer)+' ↔ '+escapeHtml(r.guesser)+')</button>'+
         '<button class="btn btn-primary btn-block" id="btn-start-quiz">Mulai Main</button>'+
       '</div>';
+    document.getElementById('btn-swap-roles').addEventListener('click', function(){
+      quizState.swapped = !quizState.swapped;
+      renderKuisIntro();
+    });
     document.getElementById('btn-start-quiz').addEventListener('click', startQuiz);
   }
 
   function startQuiz(){
     var all = shuffledOrder(QUIZ.length).slice(0, QUIZ_SESSION_SIZE);
-    quizState = { active:true, order:all, idx:0, phase:'B', bAnswers:[], score:0 };
+    quizState = { active:true, order:all, idx:0, phase:'B', bAnswers:[], guesses:[], score:0, swapped:quizState.swapped };
     renderQuizStep();
   }
 
@@ -954,7 +1093,7 @@
       el.innerHTML =
         '<div class="progress-track"><div class="progress-fill" style="width:'+pct+'%"></div></div>'+
         '<div class="card">'+
-          '<p class="eyebrow">Giliran Pasangan 2 &middot; soal '+(quizState.idx+1)+' dari '+quizState.order.length+'</p>'+
+          '<p class="eyebrow">Giliran '+(quizRoles().answerer)+' &middot; soal '+(quizState.idx+1)+' dari '+quizState.order.length+'</p>'+
           '<h3>'+qData.q+'</h3>'+
           '<p class="muted">Pilih jawaban yang paling jujur. Nanti pasanganmu yang nebak.</p>'+
           '<div class="option-list">'+
@@ -975,7 +1114,7 @@
     el.innerHTML =
       '<div class="card">'+
         '<p class="eyebrow">Jawaban disimpan</p>'+
-        '<h3>Sekarang kasih HP ke Pasangan 1</h3>'+
+        '<h3>Sekarang kasih HP ke '+escapeHtml(quizRoles().guesser)+'</h3>'+
         '<p class="muted">Jawabanmu udah aman, nggak keliatan dulu sampai ditebak.</p>'+
         '<button class="btn btn-primary btn-block" id="btn-to-guess">Lanjut, giliran nebak</button>'+
       '</div>';
@@ -992,7 +1131,7 @@
     el.innerHTML =
       '<div class="progress-track"><div class="progress-fill" style="width:'+pct+'%"></div></div>'+
       '<div class="card">'+
-        '<p class="eyebrow">Giliran Pasangan 1 &middot; soal '+(quizState.idx+1)+' dari '+quizState.order.length+'</p>'+
+        '<p class="eyebrow">Giliran '+(quizRoles().guesser)+' &middot; soal '+(quizState.idx+1)+' dari '+quizState.order.length+'</p>'+
         '<h3>'+qData.q+'</h3>'+
         '<p class="muted">Tebak jawaban yang dipilih pasanganmu.</p>'+
         '<div class="option-list">'+
@@ -1010,6 +1149,7 @@
   function revealQuizAnswer(guess){
     var el = document.getElementById('view-kuis');
     var qData = QUIZ[quizState.order[quizState.idx]];
+    quizState.guesses[quizState.idx] = guess;
     var real = quizState.bAnswers[quizState.idx];
     var match = guess === real;
     if(match) quizState.score++;
@@ -1057,6 +1197,21 @@
         '<button class="btn btn-primary btn-block" id="btn-replay">Main Lagi</button>'+
         '<button class="btn btn-ghost btn-block" id="btn-share-quiz">Salin Hasil Kuis</button>'+
         '<button class="btn btn-ghost btn-block" id="btn-done">Selesai</button>'+
+      '</div>'+
+      '<div class="card">'+
+        '<p class="eyebrow">Ringkasan Jawaban</p>'+
+        '<div class="option-list">'+
+          quizState.order.map(function(qIdx, i){
+            var qd = QUIZ[qIdx];
+            var realIdx = quizState.bAnswers[i];
+            var guessIdx = quizState.guesses[i];
+            var ok = realIdx === guessIdx;
+            return '<div class="review-item '+(ok?'ok':'miss')+'">'+
+              '<div style="font-weight:600;">'+(i+1)+'. '+qd.q+'</div>'+
+              '<div>'+(ok ? 'Cocok' : 'Belum cocok')+' &middot; Asli: <strong>'+qd.o[realIdx]+'</strong>'+(!ok ? ' &middot; Tebakan: '+qd.o[guessIdx] : '')+'</div>'+
+            '</div>';
+          }).join('')+
+        '</div>'+
       '</div>';
     document.getElementById('btn-replay').addEventListener('click', startQuiz);
     document.getElementById('btn-share-quiz').addEventListener('click', function(){
@@ -1118,6 +1273,17 @@
         '<p class="eyebrow">Progres kalian</p>'+
         '<div class="streak-badge"><span class="num">'+state.challenge.streak+'</span><span class="muted">hari beruntun</span></div>'+
         '<p class="muted">Total tantangan selesai: '+state.challenge.totalDone+'</p>'+
+      '</div>'+
+      '<div class="card">'+
+        '<p class="eyebrow">Riwayat Tantangan ('+state.challenge.history.length+')</p>'+
+        (state.challenge.history.length === 0
+          ? '<p class="muted" style="font-size:0.85rem;">Belum ada tantangan yang ditandai selesai.</p>'
+          : '<div class="option-list">'+ state.challenge.history.slice(0, 10).map(function(h){
+              return '<div class="history-item">'+
+                '<span style="min-width:0;">'+escapeHtml(h.text)+'</span>'+
+                '<span class="history-date">'+escapeHtml(h.date)+'</span>'+
+              '</div>';
+            }).join('') +'</div>')+
       '</div>';
 
     el.querySelectorAll('[data-f]').forEach(function(b){
@@ -1140,6 +1306,7 @@
       state.challenge.streak = (state.challenge.lastCompletedDate === yesterdayStr()) ? state.challenge.streak + 1 : 1;
       state.challenge.lastCompletedDate = today;
       state.challenge.totalDone++;
+      state.challenge.history.unshift({ text: ch.t, date: today });
       persist();
       renderTantangan();
     });
@@ -1149,6 +1316,7 @@
   /* NGOBROL                                                      */
   /* ---------------------------------------------------------- */
   var ngobrolFilter = state.relationshipMode === 'ldr' ? 'LDR' : 'Semua';
+  var ngobrolSearch = '';
   var currentStarterIdx = null;
   var showFavorites = false;
 
@@ -1181,16 +1349,35 @@
             return '<button class="chip'+(ngobrolFilter===f?' active':'')+'" data-f="'+f+'">'+f+'</button>';
           }).join('')+
         '</div>'+
+        '<input type="text" id="inp-search-topic" placeholder="Cari kata kunci topik (contoh: kangen, makanan)..." value="'+escapeHtml(ngobrolSearch)+'">'+
       '</div>'+
-      '<div class="card">'+
-        '<p class="eyebrow">'+s.tag+'</p>'+
-        '<div class="quote-box">&ldquo;'+s.t+'&rdquo;</div>'+
-        '<div class="row-2">'+
-          '<button class="btn btn-ghost" id="btn-new-topic">Topik Baru</button>'+
-          '<button class="btn '+(isFav?'btn-primary':'btn-ghost')+'" id="btn-fav">'+(isFav?'Tersimpan':'Simpan')+'</button>'+
-        '</div>'+
-        '<button class="btn btn-ghost btn-block btn-sm" id="btn-copy-topic">Salin Topik ke Chat</button>'+
-      '</div>'+
+      (ngobrolSearch.trim()
+        ? (function(){
+            var q = ngobrolSearch.trim().toLowerCase();
+            var hits = STARTERS.filter(function(item){
+              return (ngobrolFilter==='Semua' || item.tag===ngobrolFilter) && item.t.toLowerCase().indexOf(q) > -1;
+            });
+            return '<div class="card">'+
+              '<p class="eyebrow">Hasil pencarian ('+hits.length+')</p>'+
+              (hits.length === 0
+                ? '<p class="muted">Tidak ada topik yang cocok dengan kata kunci tersebut.</p>'
+                : '<div class="option-list">'+ hits.map(function(h){
+                    return '<div class="wish-item">'+
+                      '<div style="min-width:0;flex:1;"><span style="font-size:0.72rem;font-weight:700;color:var(--gold);text-transform:uppercase;">'+h.tag+'</span><br>'+escapeHtml(h.t)+'</div>'+
+                      '<button class="btn btn-ghost btn-sm" data-copy-search="'+escapeHtml(h.t)+'" style="flex-shrink:0;padding:5px 10px;font-size:0.75rem;">Salin</button>'+
+                    '</div>';
+                  }).join('') +'</div>')+
+            '</div>';
+          })()
+        : '<div class="card">'+
+            '<p class="eyebrow">'+s.tag+'</p>'+
+            '<div class="quote-box">&ldquo;'+s.t+'&rdquo;</div>'+
+            '<div class="row-2">'+
+              '<button class="btn btn-ghost" id="btn-new-topic">Topik Baru</button>'+
+              '<button class="btn '+(isFav?'btn-primary':'btn-ghost')+'" id="btn-fav">'+(isFav?'Tersimpan':'Simpan')+'</button>'+
+            '</div>'+
+            '<button class="btn btn-ghost btn-block btn-sm" id="btn-copy-topic">Salin Topik ke Chat</button>'+
+          '</div>')+
       '<button class="btn btn-ghost btn-block" id="btn-show-fav">Lihat topik tersimpan ('+state.favorites.length+')</button>';
 
     el.querySelectorAll('[data-f]').forEach(function(b){
@@ -1200,14 +1387,35 @@
         renderNgobrol();
       });
     });
-    document.getElementById('btn-new-topic').addEventListener('click', function(){
+    var searchInp = document.getElementById('inp-search-topic');
+    if(searchInp){
+      searchInp.addEventListener('input', function(){
+        ngobrolSearch = searchInp.value;
+        var pos = searchInp.selectionStart;
+        renderNgobrol();
+        var nextInp = document.getElementById('inp-search-topic');
+        if(nextInp){
+          nextInp.focus();
+          try{ nextInp.setSelectionRange(pos, pos); } catch(e){}
+        }
+      });
+    }
+    el.querySelectorAll('[data-copy-search]').forEach(function(b){
+      b.addEventListener('click', function(){
+        copyText(b.getAttribute('data-copy-search'), 'Topik disalin!');
+      });
+    });
+    var btnNew = document.getElementById('btn-new-topic');
+    if(btnNew) btnNew.addEventListener('click', function(){
       currentStarterIdx = pickStarter(currentStarterIdx);
       renderNgobrol();
     });
-    document.getElementById('btn-copy-topic').addEventListener('click', function(){
+    var btnCopy = document.getElementById('btn-copy-topic');
+    if(btnCopy) btnCopy.addEventListener('click', function(){
       copyText(s.t, 'Topik disalin!');
     });
-    document.getElementById('btn-fav').addEventListener('click', function(){
+    var btnFav = document.getElementById('btn-fav');
+    if(btnFav) btnFav.addEventListener('click', function(){
       var idx = state.favorites.indexOf(s.t);
       if(idx>-1) state.favorites.splice(idx,1); else state.favorites.push(s.t);
       persist();
